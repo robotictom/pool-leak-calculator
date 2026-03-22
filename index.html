@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pool Leak Drip Calculator</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    :root {
+      --brand: #0d6efd;
+      --drip-duration: 1s;      /* updated by JS based on slider (seconds between drips) */
+      --drip-scale: 1;          /* updated by JS based on drip size */
+    }
+    body { background: #f8fafc; }
+    header { padding-top: 1rem; padding-bottom: .5rem; }
+    .app-card { max-width: 820px; margin-inline: auto; }
+    .centered { display: flex; flex-direction: column; align-items: center; text-align: center; }
+    .pill-label { min-width: 7.5rem; }
+    .range-caption { font-size: .875rem; opacity: .8; }
+    .result { font-variant-numeric: tabular-nums; }
+    .result .number { font-size: clamp(2rem, 8vw, 3rem); font-weight: 800; line-height: 1.1; }
+    .result .unit { font-size: 1.1rem; opacity: .85; }
+    .stat { padding: .75rem 1rem; border: 1px solid rgba(0,0,0,.075); border-radius: .75rem; background: #fff; }
+    .stat .label { font-size: .9rem; color: #6c757d; }
+    .stat .value { font-size: 1.25rem; font-weight: 700; }
+    .stat .cost { font-size: .95rem; color: #6c757d; }
+    .sticky-footer { font-size: .9rem; }
+
+    /* Drip animation area */
+    .drip-stage {
+      width: 100%;
+      max-width: 640px;
+      height: 140px;
+      position: relative;
+      margin: 8px auto 16px;
+    }
+    .pipe {
+      position: absolute;
+      left: 50%; transform: translateX(-50%);
+      top: 16px;
+      width: 75%;
+      height: 24px;
+      border-radius: 12px;
+      background: linear-gradient(#9aa0a6, #6f7781);
+      box-shadow: inset 0 2px 4px rgba(0,0,0,.25);
+    }
+    .nozzle {
+      position: absolute;
+      left: 50%; transform: translateX(-50%);
+      top: 32px;
+      width: 16px; height: 16px;
+      background: #6f7781;
+      border-radius: 0 0 8px 8px;
+    }
+    .drop-scale {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%) scale(var(--drip-scale));
+      transform-origin: center top;
+      top: 48px;
+      width: 20px; height: 20px;
+      pointer-events: none;
+    }
+    .drop {
+      position: absolute;
+      left: 50%; transform: translateX(-50%);
+      top: 0;
+      width: 20px; height: 28px;
+      background: radial-gradient(50% 50% at 50% 30%, #bfe3ff, #2196f3);
+      clip-path: path('M10 0 C16 10,20 14,20 20 C20 25,16 28,10 28 C4 28,0 25,0 20 C0 14,4 10,10 0 Z');
+      filter: drop-shadow(0 2px 2px rgba(0,0,0,.2));
+      animation: fall var(--drip-duration) linear infinite;
+      opacity: .95;
+    }
+    @keyframes fall {
+      0%   { transform: translate(-50%, 0) scale(1); opacity: .95; }
+      85%  { transform: translate(-50%, 75px) scale(1); opacity: .95; }
+      100% { transform: translate(-50%, 95px) scale(.95); opacity: 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .drop { animation: none; opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <header class="container text-center">
+    <h1 class="fw-bold mb-1">Pool Leak Drip Calculator</h1>
+    <p class="text-secondary mb-3">Estimate hourly, daily, weekly, and monthly water loss—and cost—of a drip. Choose a drip size, the seconds between drips, and your utility rate. Everything runs in your browser.</p>
+  </header>
+
+  <main class="container">
+    <div class="card shadow-sm app-card">
+      <div class="card-body centered">
+        <form class="row gy-3 justify-content-center text-center w-100" id="calcForm" aria-describedby="helper" style="max-width:760px;">
+          <div class="col-12">
+            <fieldset>
+              <legend class="h6 mb-2">Drip size <span class="text-secondary">(milliliters per drip)</span></legend>
+              <div class="btn-group" role="group" aria-label="Choose drip size">
+                <input type="radio" class="btn-check" name="dripSize" id="sizeSmall" value="0.05" autocomplete="off" checked>
+                <label class="btn btn-outline-primary pill-label" for="sizeSmall">Small&nbsp;(.05)</label>
+
+                <input type="radio" class="btn-check" name="dripSize" id="sizeLarge" value="0.25" autocomplete="off">
+                <label class="btn btn-outline-primary pill-label" for="sizeLarge">Large&nbsp;(.25)</label>
+              </div>
+            </fieldset>
+          </div>
+
+          <div class="col-12">
+            <label for="rate" class="form-label h6 mb-1">Drip rate <span class="text-secondary">(seconds between drips)</span></label>
+            <input type="range" class="form-range" min="1" max="30" step="1" id="rate" value="5" aria-valuemin="1" aria-valuemax="30" aria-valuenow="5" aria-describedby="rateHelp">
+            <div class="d-flex justify-content-between range-caption">
+              <span>1s</span><span><span id="rateValue">5</span>s</span><span>30s</span>
+            </div>
+          </div>
+
+          <div class="col-12">
+            <label for="rate100" class="form-label h6 mb-1">Charge per 100 gallons</label>
+            <div class="input-group" style="max-width:340px;margin:0 auto;">
+              <span class="input-group-text">$</span>
+              <input type="number" step="any" inputmode="decimal" class="form-control" id="rate100" value="0.88724" aria-describedby="rate100help">
+            </div>
+            <div id="rate100help" class="form-text">Enter your utility rate. This value is not rounded; outputs are.</div>
+          </div>
+        </form>
+
+        <!-- Drip animation -->
+        <div class="drip-stage" aria-hidden="true">
+          <div class="pipe"></div>
+          <div class="nozzle"></div>
+          <div class="drop-scale">
+            <div class="drop"></div>
+          </div>
+        </div>
+
+        <!-- Results -->
+        <div class="result text-center w-100" role="status" aria-live="polite" aria-atomic="true" style="max-width:760px;">
+          <div class="small text-secondary">Estimated loss</div>
+          <div class="number mb-2"><span id="gph">0.00</span> <span class="unit">gallons per hour</span></div>
+          <div class="row g-2 justify-content-center">
+            <div class="col-12 col-sm-6 col-lg-3">
+              <div class="stat">
+                <div class="label">Gallons per day</div>
+                <div class="value" id="gpd">0.00</div>
+                <div class="cost" id="cpd">$0.00</div>
+              </div>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-3">
+              <div class="stat">
+                <div class="label">Gallons per week</div>
+                <div class="value" id="gpw">0.00</div>
+                <div class="cost" id="cpw">$0.00</div>
+              </div>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-3">
+              <div class="stat">
+                <div class="label">Gallons per month</div>
+                <div class="value" id="gpm">0.00</div>
+                <div class="cost" id="cpm">$0.00</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p id="helper" class="visually-hidden">
+          Use the arrow keys or mouse to adjust the slider. Use Tab and the space bar to choose a drip size.
+        </p>
+      </div>
+    </div>
+
+    <p class="text-center text-secondary mt-3 sticky-footer">
+      Formula: <code>(3600 / t) × d ÷ 3785</code> where <code>t</code> is seconds per drip and <code>d</code> is milliliters per drip.
+      Cost is calculated using your “charge per 100 gallons” value.
+    </p>
+  </main>
+
+  <script>
+    (function() {
+      const rate = document.getElementById('rate');
+      const rateValue = document.getElementById('rateValue');
+      const rate100 = document.getElementById('rate100');
+
+      const gphOut = document.getElementById('gph');
+      const gpdOut = document.getElementById('gpd');
+      const gpwOut = document.getElementById('gpw');
+      const gpmOut = document.getElementById('gpm');
+
+      const cpdOut = document.getElementById('cpd');
+      const cpwOut = document.getElementById('cpw');
+      const cpmOut = document.getElementById('cpm');
+
+      const sizeInputs = document.querySelectorAll('input[name="dripSize"]');
+      const root = document.documentElement;
+
+      const fmtUSD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+      function compute() {
+        const t = parseFloat(rate.value);          // seconds between drips
+        const d = parseFloat(document.querySelector('input[name="dripSize"]:checked').value); // ml per drip
+        const pricePer100 = parseFloat(rate100.value); // dollars per 100 gallons (no rounding here)
+
+        // Base gallons per hour
+        const gph = (3600 / t) * d / 3785;
+
+        // Extend to day/week/month
+        const gpd = gph * 24;
+        const gpw = gph * 24 * 7;
+        const gpm = gph * 24 * 30; // 30-day month approximation
+
+        const r2 = (n) => (Math.round(n * 100) / 100).toFixed(2);
+
+        gphOut.textContent = r2(gph);
+        gpdOut.textContent = r2(gpd);
+        gpwOut.textContent = r2(gpw);
+        gpmOut.textContent = r2(gpm);
+
+        // cost per gallon derived from charge per 100 gallons
+        const costPerGallon = pricePer100 / 100.0;
+        cpdOut.textContent = fmtUSD.format(gpd * costPerGallon);
+        cpwOut.textContent = fmtUSD.format(gpw * costPerGallon);
+        cpmOut.textContent = fmtUSD.format(gpm * costPerGallon);
+
+        // Update slider labels / ARIA
+        rate.setAttribute('aria-valuenow', String(t));
+        rateValue.textContent = t;
+
+        // Update animation speed (duration equals drip interval, clamped for visibility)
+        const dur = Math.max(0.35, Math.min(3, t)); // keep within sensible visual bounds
+        root.style.setProperty('--drip-duration', dur + 's');
+
+        // Update drop visual scale based on size (map 0.05 → ~0.9, 0.25 → ~1.4)
+        const scale = d <= 0.05 ? 0.9 : 1.4;
+        root.style.setProperty('--drip-scale', String(scale));
+      }
+
+      // Initial compute
+      compute();
+
+      // React to changes
+      ['input', 'change'].forEach(evt => rate.addEventListener(evt, compute));
+      sizeInputs.forEach(el => el.addEventListener('change', compute));
+      ['input', 'change'].forEach(evt => rate100.addEventListener(evt, compute));
+
+      // Keyboard convenience: numbers 1 and 2 toggle sizes
+      document.addEventListener('keydown', (e) => {
+        if (e.target.matches('input, textarea, select, [contenteditable="true"]')) return;
+        if (e.key === '1') { document.getElementById('sizeSmall').checked = true; compute(); }
+        if (e.key === '2') { document.getElementById('sizeLarge').checked = true; compute(); }
+      });
+    })();
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
