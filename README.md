@@ -1,5 +1,7 @@
 # Pool Leak Drip Calculator (with Cost)
 
+[Live demo](https://playground.robotictom.com/pool-leak-calculator/)
+
 Open `index.html` in a browser. Built with Bootstrap 5; everything runs client-side.
 
 ## Inputs
